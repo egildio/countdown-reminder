@@ -12,3 +12,4 @@ dist/
 web-build/
 .env
 .env.local
+*.apk
