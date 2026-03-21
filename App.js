@@ -45,30 +45,14 @@ const RINGTONE_OPTIONS = [
   { label: '✅ Complete', value: 'complete' },
 ];
 
-// ─── Audio ──────────────────────────────────────────────────────────────────
-async function configureAudio() {
-  try {
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: true,
-      shouldDuckAndroid: true,
-    });
-  } catch (e) {
-    console.log('Audio config error:', e);
-  }
-}
-
-async function playAlarmSound() {
-  try {
-    await Audio.Sound.createAsync(
-      require('./assets/alarm.wav'),
-      { shouldPlay: true, volume: 1.0 }
-    );
-  } catch (e) {
-    console.log('Sound playback error:', e);
-  }
-}
+// ─── Sound Definitions ───────────────────────────────────────────────────────
+const SOUNDS = [
+  { label: '🔔 Chime', file: 'chime.wav' },
+  { label: '🎵 Arpeggio', file: 'arpeggio.wav' },
+  { label: '🔔 Bell', file: 'bell.wav' },
+  { label: '🔴 Alert', file: 'alert.wav' },
+  { label: '✅ Complete', file: 'complete.wav' },
+];
 
 // ─── Channel setup ───────────────────────────────────────────────────────────
 async function ensureChannel(ringtoneEnabled, vibrationEnabled) {
@@ -99,15 +83,19 @@ async function requestPermissions() {
 }
 
 // ─── Schedule notification ────────────────────────────────────────────────────
-async function scheduleCountdownNotification(countdown, ringtoneEnabled, vibrationEnabled) {
-  const channelId = await ensureChannel(ringtoneEnabled, vibrationEnabled);
+async function scheduleCountdownNotification(countdown, soundEnabled, vibrationEnabled, soundIndex) {
+  const channelId = await ensureChannel(soundEnabled, vibrationEnabled, soundIndex);
   const trigger = new Date(countdown.endDate);
+
+  // On Android 13+ (API 33+), must request PLAY_SOUND permission at runtime
+  const { status } = await Notifications.getPermissionsAsync();
+  const canPlaySound = status === 'granted';
 
   await Notifications.scheduleNotificationAsync({
     content: {
       title: '⏰ Countdown Complete!',
       body: `"${countdown.name}" has finished!`,
-      sound: ringtoneEnabled ? 'default' : undefined,
+      sound: canPlaySound && soundEnabled ? SOUNDS[soundIndex]?.file ?? 'default' : undefined,
       data: { countdownId: countdown.id },
     },
     android: {
@@ -115,7 +103,7 @@ async function scheduleCountdownNotification(countdown, ringtoneEnabled, vibrati
       importance: Notifications.AndroidImportance.MAX,
       priority: Notifications.AndroidNotificationPriority.MAX,
       vibrate: vibrationEnabled ? VIBRATION_PATTERN : [0],
-      sound: ringtoneEnabled ? 'default' : undefined,
+      sound: canPlaySound && soundEnabled ? SOUNDS[soundIndex]?.file ?? 'default' : undefined,
     },
     trigger,
   });
@@ -130,8 +118,8 @@ export default function App() {
   const [timeInput, setTimeInput] = useState('');
   const [timeUnit, setTimeUnit] = useState('days');
   const [vibrationEnabled, setVibrationEnabled] = useState(true);
-  const [ringtoneEnabled, setRingtoneEnabled] = useState(true);
-  const [selectedRingtone, setSelectedRingtone] = useState('default');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [selectedSoundIndex, setSelectedSoundIndex] = useState(0);
 
   // ── Init ────────────────────────────────────────────────────────────────────
   const [tick, setTick] = useState(0);
@@ -259,7 +247,7 @@ export default function App() {
       triggered: false,
     };
 
-    await scheduleCountdownNotification(newCountdown, ringtoneEnabled, vibrationEnabled);
+    await scheduleCountdownNotification(newCountdown, soundEnabled, vibrationEnabled, selectedSoundIndex);
 
     const updated = [...countdowns, newCountdown];
     setCountdowns(updated);
