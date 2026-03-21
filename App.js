@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -53,13 +53,12 @@ async function ensureChannel(ringtoneEnabled, vibrationEnabled) {
   await Notifications.setNotificationChannelAsync(channelId, {
     name: `Countdown Alerts (sound:${ringtoneEnabled}, vib:${vibrationEnabled})`,
     importance: Notifications.AndroidImportance.MAX, // MAX ensures heads-up display
-    sound: ringtoneEnabled ? 'default' : null,       // null = silent
-    // vibrationPattern must be set at channel level; per-notification overrides are ignored on Android 8+
+    // Don't set channel sound — per-notification sound takes precedence
     vibrationPattern: vibrationEnabled ? VIBRATION_PATTERN : null,
     enableVibrate: vibrationEnabled,
     enableLights: true,
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    bypassDnd: false,
+    bypassDnd: true, // sound plays even in Do Not Disturb
   });
 
   return channelId;
@@ -112,14 +111,37 @@ export default function App() {
   const [selectedRingtone, setSelectedRingtone] = useState('default');
 
   // ── Init ────────────────────────────────────────────────────────────────────
+  const [tick, setTick] = useState(0);
+
   useEffect(() => {
     (async () => {
       await requestPermissions();
       await loadSettings();
       await loadCountdowns();
     })();
+  }, []);
 
-    const interval = setInterval(tickCountdowns, 1000);
+  // ── Tick — use ref to always access current state ───────────────────────────
+  const tickRef = useRef(null);
+  tickRef.current = () => {
+    setCountdowns(prev => {
+      let changed = false;
+      const next = prev.map(c => {
+        if (!c.triggered && new Date(c.endDate) <= new Date()) {
+          changed = true;
+          if (vibrationEnabled) Vibration.vibrate(VIBRATION_PATTERN);
+          return { ...c, triggered: true };
+        }
+        return c;
+      });
+      if (changed) persistCountdowns(next);
+      return changed ? next : prev;
+    });
+    setTick(t => t + 1); // always trigger re-render so UI updates
+  };
+
+  useEffect(() => {
+    const interval = setInterval(() => tickRef.current(), 1000);
     return () => clearInterval(interval);
   }, []);
 
