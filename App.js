@@ -52,13 +52,13 @@ async function ensureChannel(ringtoneEnabled, vibrationEnabled) {
 
   await Notifications.setNotificationChannelAsync(channelId, {
     name: `Countdown Alerts (sound:${ringtoneEnabled}, vib:${vibrationEnabled})`,
-    importance: Notifications.AndroidImportance.MAX, // MAX ensures heads-up display
-    // Don't set channel sound — per-notification sound takes precedence
+    importance: Notifications.AndroidImportance.MAX,
+    sound: ringtoneEnabled ? 'default' : undefined,
     vibrationPattern: vibrationEnabled ? VIBRATION_PATTERN : null,
     enableVibrate: vibrationEnabled,
     enableLights: true,
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    bypassDnd: true, // sound plays even in Do Not Disturb
+    bypassDnd: true,
   });
 
   return channelId;
@@ -77,22 +77,19 @@ async function scheduleCountdownNotification(countdown, ringtoneEnabled, vibrati
   const channelId = await ensureChannel(ringtoneEnabled, vibrationEnabled);
   const trigger = new Date(countdown.endDate);
 
-  // On Android, sound and vibration are controlled by the CHANNEL, not per-notification fields.
-  // On iOS, set sound here directly.
   await Notifications.scheduleNotificationAsync({
     content: {
       title: '⏰ Countdown Complete!',
       body: `"${countdown.name}" has finished!`,
-      // iOS sound (Android ignores this — channel controls it)
-      sound: ringtoneEnabled ? 'default' : false,
+      sound: ringtoneEnabled ? 'default' : undefined,
       data: { countdownId: countdown.id },
-      // Android-specific top-level fields (NOT nested inside an 'android' key)
-      ...(Platform.OS === 'android' && {
-        channelId,               // REQUIRED: links to the channel we configured above
-        priority: 'max',         // heads-up notification
-        sticky: false,
-        autoDismiss: true,
-      }),
+    },
+    android: {
+      channelId,
+      importance: Notifications.AndroidImportance.MAX,
+      priority: Notifications.AndroidNotificationPriority.MAX,
+      vibrate: vibrationEnabled ? VIBRATION_PATTERN : [0],
+      sound: ringtoneEnabled ? 'default' : undefined,
     },
     trigger,
   });
