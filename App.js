@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { Audio } from 'expo-av';
 
 // ─── Notification handler ────────────────────────────────────────────────────
 Notifications.setNotificationHandler({
@@ -43,6 +44,31 @@ const RINGTONE_OPTIONS = [
   { label: '🔴 Alert', value: 'alert' },
   { label: '✅ Complete', value: 'complete' },
 ];
+
+// ─── Audio ──────────────────────────────────────────────────────────────────
+async function configureAudio() {
+  try {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      shouldDuckAndroid: true,
+    });
+  } catch (e) {
+    console.log('Audio config error:', e);
+  }
+}
+
+async function playAlarmSound() {
+  try {
+    await Audio.Sound.createAsync(
+      require('./assets/alarm.mp3'),
+      { shouldPlay: true, volume: 1.0 }
+    );
+  } catch (e) {
+    console.log('Sound playback error:', e);
+  }
+}
 
 // ─── Channel setup ───────────────────────────────────────────────────────────
 async function ensureChannel(ringtoneEnabled, vibrationEnabled) {
@@ -112,6 +138,7 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
+      await configureAudio();
       await requestPermissions();
       await loadSettings();
       await loadCountdowns();
@@ -127,6 +154,7 @@ export default function App() {
         if (!c.triggered && new Date(c.endDate) <= new Date()) {
           changed = true;
           if (vibrationEnabled) Vibration.vibrate(VIBRATION_PATTERN);
+          if (ringtoneEnabled) playAlarmSound();
           return { ...c, triggered: true };
         }
         return c;
