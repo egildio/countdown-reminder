@@ -62,7 +62,7 @@ async function configureAudio() {
 async function playAlarmSound() {
   try {
     await Audio.Sound.createAsync(
-      require('./assets/alarm.mp3'),
+      require('./assets/alarm.wav'),
       { shouldPlay: true, volume: 1.0 }
     );
   } catch (e) {
